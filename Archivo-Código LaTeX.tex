@@ -1,0 +1,96 @@
+\documentclass[11pt,a4paper]{article}
+% ===================== PAQUETES =====================
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=black]{hyperref}
+% ===================== CONFIGURACIÓN DE CÓDIGO =====================
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codekw}{RGB}{0,0,180}
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{codebg},
+    breaklines=true,
+    frame=single,
+    columns=fullflexible,
+    captionpos=b,
+    showstringspaces=false,
+    tabsize=2
+}
+% ===================== ENCABEZADO =====================
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small}
+\rhead{\small UTEQ -- Aplicaciones Distribuidas}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\begin{document}
+\sloppy
+\begin{center}
+{\small UNIVERSIDAD TÉCNICA ESTATAL DE QUEVEDO}\\
+{\small Facultad de Ciencias de la Computación y Diseño Digital}\\
+{\small Carrera de Software (Rediseño) -- Aplicaciones Distribuidas [20701] -- 7mo Nivel A}\\[0.6em]
+{\Large\bfseries Análisis Técnico de una Base de Datos Distribuida:\\
+Modelo de Consistencia, Caso de Uso Real y\\
+Pertinencia para el Proyecto de Fin de Carrera}\\[0.4em]
+{\normalsize Trabajo Autónomo Individual Sumativo}\\[0.8em]
+\begin{tabular}{ll}
+\textbf{Estudiante:} & Cristhian Daniel Pacheco Cárdenas  \\
+\textbf{Docente:} & Guerrero Ulloa Gleiston Cicerón \\
+\textbf{Fecha de entrega:} & 13 de junio de 2026 \\
+\end{tabular}
+
+\vspace{0.2cm}
+
+\noindent\textbf{Repositorio:} \url{https://github.com/CristhianP03/Actividad-Formativa---Investigacion-Individual-Tecnologias-de-BDD-Distribuidas-NewSQL-vs.-NoSQL-/new/main}
+\end{center}
+\vspace{0.3cm}
+\hrule
+\vspace{0.4cm}
+
+\noindent\textbf{Resumen.} Este informe analiza CockroachDB, una base de datos distribuida de tipo NewSQL, describiendo cómo fragmenta y replica sus datos, cómo se ubica dentro del teorema CAP, un caso real y documentado de adopción empresarial, y su pertinencia respecto al sistema distribuido desarrollado por el equipo como Proyecto de Fin de Carrera (PFC).
+
+\section{Características de distribución de datos}
+CockroachDB almacena internamente toda la información como un único espacio de claves ordenado (\textit{key-value store}), aunque el usuario interactúe con tablas SQL convencionales. Ese espacio se fragmenta automáticamente en porciones contiguas llamadas \textit{ranges} (~512 MB por defecto); al superar el umbral, el motor los divide de forma transparente, sin intervención manual del administrador. Cada rango se replica típicamente en tres copias distribuidas entre nodos que pueden estar en el mismo centro de datos o en regiones geográficas distintas, lo que permite tolerar la caída de un disco, una máquina, un rack o incluso una región completa, siempre que se conserve la mayoría de réplicas. La coordinación de cada rango se resuelve con el protocolo de consenso Raft, que obliga a los nodos involucrados a acordar un orden único de operaciones antes de confirmarlas. La arquitectura es \textit{shared-nothing}: todos los nodos son equivalentes y participan tanto en almacenamiento como en cómputo, y el cliente puede conectarse a cualquiera sin conocer dónde reside físicamente el dato \cite{taft2020}.
+
+\section{Modelo de consistencia (CAP)}
+El teorema CAP establece que un sistema distribuido no puede garantizar simultáneamente consistencia, disponibilidad y tolerancia a particiones; ante una partición de red debe sacrificarse una de las otras dos propiedades \cite{gilbert2002}. CockroachDB se ubica del lado \textbf{CP}: prioriza la consistencia sobre la disponibilidad absoluta. Si un rango pierde la mayoría de sus réplicas por una partición, ese fragmento deja de aceptar lecturas y escrituras hasta recuperar quórum, en vez de arriesgarse a devolver datos desactualizados. Esto se sostiene en dos mecanismos: Raft garantiza orden linealizable dentro de un rango sin depender de relojes sincronizados, y cada transacción recibe una marca de tiempo híbrida (HLC) que combina reloj físico y lógico para ordenar operaciones distribuidas. Vale aclarar que el sistema no ofrece serializabilidad estricta a nivel de todo el clúster, sino linealizabilidad por clave, una limitación que en la práctica rara vez afecta a aplicaciones reales \cite{taft2020}.
+
+\section{Caso de uso real documentado}
+Netflix migró progresivamente desde Apache Cassandra hacia CockroachDB a partir de 2019, cuando su equipo de plataforma de datos identificó que Cassandra no ofrecía consistencia fuerte para casos críticos como el servicio de \textit{Cloud Drive} para activos multimedia, el plano de control de su CDN propia (Open Connect) y su plataforma de gestión de dispositivos. Tras evaluar Amazon Aurora y DynamoDB, desplegó su primer clúster productivo en 2020, y años después reportó cientos de clústeres operando de forma simultánea, incluidos los usados por su equipo de videojuegos móviles para coordinar metadatos entre varias regiones sin tiempo de inactividad ante fallas regionales. De forma similar, DoorDash migró su base principal desde Aurora Postgres hacia CockroachDB tras el colapso de su clúster original en abril de 2020, cuando la demanda por la pandemia superó 1.6 millones de consultas por segundo. En ambos casos la motivación no fue el rendimiento puro sino la necesidad de resiliencia geográfica y consistencia transaccional bajo carga distribuida, coherente con el compromiso CP descrito antes \cite{taft2020}.
+
+\section{Pertinencia para el proyecto propio}
+El modelo CP de CockroachDB resulta pertinente para el PFC del equipo porque el sistema maneja operaciones que no toleran inconsistencias temporales, como el registro y actualización del estado de las solicitudes de soporte. Sacrificar disponibilidad momentánea en el fragmento afectado ante una falla de red es preferible a que distintos componentes observen estados distintos de un mismo registro. Sin embargo, esta tecnología introduce una curva de aprendizaje y un costo de infraestructura mayor que soluciones más simples, por lo que su adopción completa solo se justifica si el proyecto efectivamente escala a múltiples nodos; para el alcance actual del prototipo, una base relacional tradicional puede ser suficiente, dejando la migración a un modelo distribuido como una decisión de escalabilidad futura.
+
+\section{Conclusiones}
+CockroachDB demuestra que una base de datos distribuida puede sostener garantías transaccionales fuertes sin renunciar del todo a la escalabilidad horizontal, a costa de disponibilidad parcial ante particiones. Los casos de Netflix y DoorDash confirman que esta compensación es una decisión arquitectónica real, no solo teórica, adoptada por organizaciones que enfrentaron límites concretos con bases eventualmente consistentes. Para el proyecto propio, el modelo CP es adecuado siempre que se priorice la integridad del dato sobre la disponibilidad ininterrumpida.
+
+\vspace{0.3cm}\hrule\vspace{0.3cm}
+\noindent\textbf{Declaración de uso de IA.} Se utilizó una herramienta de inteligencia artificial (Claude, Anthropic) como apoyo para la búsqueda y verificación de fuentes y la revisión de redacción. El análisis, las conclusiones y la validación final del contenido fueron elaborados por el autor.
+
+\begin{thebibliography}{9}
+\bibitem{taft2020}
+R. Taft \emph{et al.}, ``CockroachDB: The Resilient Geo-Distributed SQL Database,'' in \emph{Proc. 2020 ACM SIGMOD Int. Conf. Manage. Data (SIGMOD '20)}, Portland, OR, USA, 2020, pp. 849--863, doi: 10.1145/3318464.3386134.
+
+\bibitem{gilbert2002}
+S. Gilbert and N. Lynch, ``Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services,'' \emph{ACM SIGACT News}, vol. 33, no. 2, pp. 51--59, 2002, doi: 10.1145/564585.564601.
+
+\bibitem{cockroachlabs2023}
+Cockroach Labs, ``Now Streaming: Why Netflix Runs a Fleet of 380+ CockroachDB Clusters,'' 2023. [En línea]. Disponible: \url{https://www.cockroachlabs.com/customers/netflix/}.
+\end{thebibliography}
+
+\end{document}
